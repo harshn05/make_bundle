@@ -250,6 +250,16 @@ Size       : 842.5 KB
 =======================================================
 ```
 
+## Versioning
+
+The project starts its public version history at **1.0.0**.
+
+It follows semantic versioning:
+
+- **MAJOR**: Incompatible changes to usage, configuration, or output behaviour.
+- **MINOR**: Backward-compatible features.
+- **PATCH**: Backward-compatible fixes and small improvements.
+
 ## Design Philosophy
 
 The utility deliberately prioritizes simplicity and portability.
@@ -266,7 +276,7 @@ It is not intended to replace Git, build systems, backup utilities, or security 
 
 ---
 
-**Version:** 2.2.0  
+**Version:** 1.0.0  
 **Language:** Python  
 **Dependencies:** Python Standard Library only  
 **Output:** `repo_bundle.txt`
