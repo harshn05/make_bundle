@@ -41,6 +41,29 @@ class FilterTests(unittest.TestCase):
             other_script.write_text("print('other project')", encoding="utf-8")
             self.assertTrue(mb.should_include_path(other_script, Path(tmp)))
 
+    def test_directory_and_file_filters_apply_in_git_mode(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source = root / "src" / "module.py"
+            build_file = root / "Build" / "generated.py"
+            secret = root / ".env"
+            source.parent.mkdir()
+            build_file.parent.mkdir()
+            source.write_text("print('ok')", encoding="utf-8")
+            build_file.write_text("generated", encoding="utf-8")
+            secret.write_text("secret", encoding="utf-8")
+
+            with mock.patch.object(
+                mb, "collect_git_files",
+                return_value=[source, build_file, secret],
+            ):
+                excluded = []
+                files, source_mode = mb.collect_files(root, excluded)
+
+            self.assertEqual(source_mode, "Git (tracked + non-ignored untracked)")
+            self.assertEqual(files, [source])
+            self.assertEqual(excluded, [".env", "Build/generated.py"])
+
     def test_directory_filter_applies_to_paths(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
