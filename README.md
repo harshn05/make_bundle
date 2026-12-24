@@ -91,9 +91,11 @@ The provided build script targets Windows. Build the executable on Windows for W
 
 Pushing a version tag matching `v*` triggers the GitHub Actions release workflow:
 
-1. Builds `make_bundle.exe` on a Windows runner.
-2. Validates that the tag matches the application version.\n3. Runs the unit test suite.\n4. Runs a smoke test against a temporary sample repository.
-3. Publishes a GitHub release and attaches `make_bundle.exe`.
+1. Validates that the tag matches the application version.
+2. Runs the unit test suite.
+3. Builds `make_bundle.exe` on a Windows runner.
+4. Runs a smoke test against a temporary sample repository.
+5. Publishes a GitHub release and attaches `make_bundle.exe`.
 
 To publish a release manually from a local clone:
 
@@ -102,7 +104,7 @@ git tag -a v1.1.1 -m "make_bundle 1.1.1"
 git push origin v1.1.1
 ```
 
-The release is published only after the Windows build and smoke test pass.
+The release is published only after the unit tests, Windows build, and smoke test pass.
 
 ## Configuration
 
