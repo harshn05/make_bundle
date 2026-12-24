@@ -11,7 +11,7 @@ It collects selected source files, configuration files, build scripts, and docum
 - **Repository-root detection:** Finds the Git repository root when run from inside a repository.
 - **Directory filtering:** Excludes generated builds, dependencies, caches, and development environments in both collection modes.
 - **File filtering:** Includes selected source code, configuration, scripts, and documentation.
-- **Secret-oriented exclusions:** Skips common credential filenames and sensitive filename patterns.
+- **Secret-oriented exclusions:** Skips common credential filenames, application settings JSON files, and sensitive filename patterns.
 - **Binary detection:** Skips binary files, including files with misleading text extensions.
 - **Unicode decoding:** Supports UTF-8 and BOM-marked UTF-16/UTF-32 (little-endian and big-endian).
 - **Per-file limit:** Skips files larger than the configured individual size limit.
@@ -92,7 +92,7 @@ The provided build script targets Windows. Build the executable on Windows for W
 Pushing a version tag matching `v*` triggers the GitHub Actions release workflow:
 
 1. Builds `make_bundle.exe` on a Windows runner.
-2. Runs a smoke test against a temporary sample repository.
+2. Validates that the tag matches the application version.\n3. Runs the unit test suite.\n4. Runs a smoke test against a temporary sample repository.
 3. Publishes a GitHub release and attaches `make_bundle.exe`.
 
 To publish a release manually from a local clone:
@@ -200,7 +200,7 @@ For each candidate file, the utility:
 
 BOM-marked UTF-8, UTF-16 LE/BE, and UTF-32 LE/BE are supported. UTF-16/UTF-32 text without a byte-order mark is not guaranteed to be detected correctly.
 
-A file that changes size while being read is reported as changed and is not included. Same-size modifications during a read cannot be reliably detected by this size-based check.
+A file whose size or modification timestamp changes while being read is reported as changed and is not included. A same-size modification that does not produce a detectable timestamp change may still go unnoticed.
 
 ### Size limits
 
@@ -214,7 +214,7 @@ Files that do not fit within the remaining content budget are skipped. Smaller s
 
 The utility provides basic protection against accidentally including common sensitive files.
 
-It excludes common credential filenames, environment files, private-key extensions, and configured secret-related filename patterns.
+It excludes common credential filenames, environment files, application settings JSON files, private-key extensions, and configured secret-related filename patterns.
 
 However, filename filtering is not a complete security scanner. It does not guarantee detection of:
 
@@ -242,7 +242,7 @@ This prevents a failed write from leaving a partially written bundle at the dest
 - Secret filtering is based on filenames and patterns, not content scanning.
 - BOM-less UTF-16/UTF-32 is not guaranteed to be recognized.
 - Concurrent repository modifications can result in a bundle containing files from different moments.
-- Same-size file modifications during a read are not detected by the size-change check.
+- Same-size file modifications that do not produce a detectable modification-timestamp change may go unnoticed.
 
 ## Example Output
 
@@ -250,7 +250,7 @@ The exact report fields depend on the current implementation. A typical run repo
 
 ```text
 =======================================================
-Repository Bundle Generator v1.1.0
+Repository Bundle Generator v1.1.1
 =======================================================
 Repository : ExampleProject
 Branch     : main
@@ -304,7 +304,7 @@ It is not intended to replace Git, build systems, backup utilities, or security 
 
 ---
 
-**Version:** 1.1.0  
+**Version:** 1.1.1  
 **Language:** Python  
 **Dependencies:** Python Standard Library only  
 **Output:** `repo_bundle.txt`
