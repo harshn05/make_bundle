@@ -4,6 +4,7 @@
 # Build outputs
 /build/
 /dist/
+/make_bundle.exe
 
 # Python cache
 __pycache__/

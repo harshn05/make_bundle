@@ -2,7 +2,7 @@
 #!/usr/bin/env python3
 """
 Repository Bundle Generator
-Version: 1.1.1
+Version: 1.2.0
 
 Creates a Git-aware, text-only repository snapshot.
 
@@ -36,7 +36,7 @@ from pathlib import Path
 # CONFIGURATION
 # ============================================================
 
-VERSION = "1.1.1"
+VERSION = "1.2.0"
 
 OUTPUT_FILE = "repo_bundle.txt"
 
@@ -145,6 +145,10 @@ INCLUDE_EXACT_NAMES = {
     "NuGet.config",
     "Directory.Build.props",
     "Directory.Build.targets",
+    "LICENSE",
+    "NOTICE",
+    "COPYING",
+    "AUTHORS",
 }
 
 
@@ -317,6 +321,10 @@ def should_include_path(path: Path, root: Path) -> bool:
     except OSError:
         return False
 
+    # Exclude only the generated executable at the repository root.
+    if relative.as_posix().casefold() == "make_bundle.exe":
+        return False
+
     return should_include_file(path)
 
 
@@ -362,19 +370,24 @@ def is_binary(data: bytes) -> bool:
     return control_chars / len(sample) > 0.05
 
 
+def normalize_line_endings(text: str) -> str:
+    """Normalize CRLF and CR line endings to LF."""
+    return text.replace("\r\n", "\n").replace("\r", "\n")
+
+
 def decode_text(data: bytes) -> str:
-    """Decode BOM-marked Unicode or standard UTF-8."""
+    """Decode supported text encodings and normalize line endings."""
 
     if data.startswith(b"\xff\xfe\x00\x00"):
-        return data.decode("utf-32", errors="replace")
+        text = data.decode("utf-32", errors="replace")
+    elif data.startswith(b"\x00\x00\xfe\xff"):
+        text = data.decode("utf-32", errors="replace")
+    elif data.startswith(UTF16_BOMS):
+        text = data.decode("utf-16", errors="replace")
+    else:
+        text = data.decode("utf-8-sig", errors="replace")
 
-    if data.startswith(b"\x00\x00\xfe\xff"):
-        return data.decode("utf-32", errors="replace")
-
-    if data.startswith(UTF16_BOMS):
-        return data.decode("utf-16", errors="replace")
-
-    return data.decode("utf-8-sig", errors="replace")
+    return normalize_line_endings(text)
 
 
 # ============================================================
@@ -606,10 +619,13 @@ def build_header(
 
 
 def build_tree(files: list[tuple[str, str]]) -> str:
+    import json
+
     lines = ["=== REPOSITORY STRUCTURE ==="]
 
     for relative_path, _ in files:
-        lines.append(f"  {relative_path}")
+        # JSON quoting keeps unusual filenames (including newlines) on one line.
+        lines.append("  " + json.dumps(relative_path, ensure_ascii=True))
 
     return "\n".join(lines) + "\n"
 
@@ -631,9 +647,7 @@ def write_bundle(
 
     try:
         with tempfile.NamedTemporaryFile(
-            mode="w",
-            encoding="utf-8",
-            newline="\n",
+            mode="wb",
             dir=output_path.parent,
             prefix=".repo_bundle_",
             suffix=".tmp",
@@ -642,34 +656,31 @@ def write_bundle(
 
             temp_path = Path(out.name)
 
-            out.write(
-                build_header(
-                    root,
-                    metadata,
-                    source,
-                    stats,
-                )
-            )
-
-            out.write(build_tree(files))
+            out.write(build_header(root, metadata, source, stats).encode("utf-8"))
+            out.write(build_tree(files).encode("utf-8"))
 
             if excluded:
-                out.write("\n=== EXCLUDED BY FILTERS (not bundled) ===\n")
+                import json
+                out.write(b"\n=== EXCLUDED BY FILTERS (not bundled) ===\n")
                 for name in sorted(excluded):
-                    out.write(f"  {name}\n")
+                    out.write(("  " + json.dumps(name, ensure_ascii=True) + "\n").encode("utf-8"))
 
+            # Each record is framed by byte lengths, not by content delimiters.
+            # Payloads may therefore contain any marker or boundary-looking text.
             for relative_path, content in files:
-                out.write("\n")
-                out.write("=" * 72 + "\n")
-                out.write(f"FILE: {relative_path}\n")
-                out.write("=" * 72 + "\n")
+                path_bytes = relative_path.encode("utf-8")
+                content_bytes = content.encode("utf-8")
+                record_header = (
+                    "=== FILE RECORD ===\n"
+                    f"PATH_BYTES: {len(path_bytes)}\n"
+                    f"CONTENT_BYTES: {len(content_bytes)}\n"
+                )
+                out.write(record_header.encode("ascii"))
+                out.write(path_bytes)
+                out.write(content_bytes)
+                out.write(b"\n")
 
-                out.write(content)
-
-                if not content.endswith("\n"):
-                    out.write("\n")
-
-            out.write("\n=== END OF REPOSITORY BUNDLE ===\n")
+            out.write(b"\n=== END OF REPOSITORY BUNDLE ===\n")
 
             out.flush()
             os.fsync(out.fileno())

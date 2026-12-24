@@ -16,7 +16,9 @@ It collects selected source files, configuration files, build scripts, and docum
 - **Unicode decoding:** Supports UTF-8 and BOM-marked UTF-16/UTF-32 (little-endian and big-endian).
 - **Per-file limit:** Skips files larger than the configured individual size limit.
 - **Total content limit:** Enforces a maximum on the combined UTF-8 encoded content of included files.
-- **Change detection:** Reports files whose size changes while they are being read.
+- **Change detection:** Reports files whose size or modification timestamp changes while they are being read.
+- **Unambiguous framing:** Uses UTF-8 byte lengths for each file path and content payload, so content cannot collide with record markers.
+- **Line-ending normalization:** Converts CRLF and CR line endings to LF after decoding.
 - **Deterministic ordering:** Sorts collected files by repository-relative path.
 - **Git metadata:** Records repository name, branch, commit SHA, and generation timestamp when available.
 - **Atomic output:** Writes to a temporary file and replaces the destination only after successful completion.
@@ -100,8 +102,8 @@ Pushing a version tag matching `v*` triggers the GitHub Actions release workflow
 To publish a release manually from a local clone:
 
 ```bash
-git tag -a v1.1.1 -m "make_bundle 1.1.1"
-git push origin v1.1.1
+git tag -a v1.2.0 -m "make_bundle 1.2.0"
+git push origin v1.2.0
 ```
 
 The release is published only after the unit tests, Windows build, and smoke test pass.
@@ -145,20 +147,17 @@ Lists included files using repository-relative paths.
 
 ### 3. File Contents
 
-Each included file is presented with a clearly identifiable delimiter:
+Each included file is stored as a length-prefixed record. The record header declares the UTF-8 byte lengths of the relative path and content. The payload is then read using those exact lengths, so delimiter-like text inside a source file cannot be mistaken for a boundary.
 
 ```text
-========================================================================
-FILE: src/example.cpp
-========================================================================
+=== FILE RECORD ===
+PATH_BYTES: 4
+CONTENT_BYTES: 2
+a.pyx
 
-#include <iostream>
-
-int main()
-{
-    return 0;
-}
 ```
+
+The path payload is exactly 4 UTF-8 bytes (`a.py`) and the content payload is exactly 2 UTF-8 bytes (`x\\n`). A reader consumes those byte counts before looking for the next record.
 
 The bundle ends with an explicit completion marker.
 
@@ -198,7 +197,8 @@ For each candidate file, the utility:
 3. Reads the file once, with a bounded read.
 4. Detects binary content.
 5. Decodes supported text encodings.
-6. Checks whether the observed file size changed during the read.
+6. Normalizes CRLF and CR line endings to LF.
+7. Checks whether the observed file size or modification timestamp changed during the read.
 
 BOM-marked UTF-8, UTF-16 LE/BE, and UTF-32 LE/BE are supported. UTF-16/UTF-32 text without a byte-order mark is not guaranteed to be detected correctly.
 
@@ -216,7 +216,7 @@ Files that do not fit within the remaining content budget are skipped. Smaller s
 
 The utility provides basic protection against accidentally including common sensitive files.
 
-It excludes common credential filenames, environment files, application settings JSON files, private-key extensions, and configured secret-related filename patterns.
+It excludes common credential filenames, environment files, application settings JSON files, private-key extensions, and configured secret-related filename patterns. Common extensionless metadata files such as `LICENSE`, `NOTICE`, `COPYING`, and `AUTHORS` are explicitly included. Only the generated root-level `make_bundle.exe` is excluded; executable files are not excluded by extension.
 
 However, filename filtering is not a complete security scanner. It does not guarantee detection of:
 
@@ -245,6 +245,7 @@ This prevents a failed write from leaving a partially written bundle at the dest
 - BOM-less UTF-16/UTF-32 is not guaranteed to be recognized.
 - Concurrent repository modifications can result in a bundle containing files from different moments.
 - Same-size file modifications that do not produce a detectable modification-timestamp change may go unnoticed.
+- Line-ending normalization means the bundle preserves decoded text, not original newline bytes.
 
 ## Example Output
 
@@ -252,7 +253,7 @@ The exact report fields depend on the current implementation. A typical run repo
 
 ```text
 =======================================================
-Repository Bundle Generator v1.1.1
+Repository Bundle Generator v1.2.0
 =======================================================
 Repository : ExampleProject
 Branch     : main
@@ -306,7 +307,7 @@ It is not intended to replace Git, build systems, backup utilities, or security 
 
 ---
 
-**Version:** 1.1.1  
+**Version:** 1.2.0  
 **Language:** Python  
 **Dependencies:** Python Standard Library only  
 **Output:** `repo_bundle.txt`
