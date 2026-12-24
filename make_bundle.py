@@ -2,7 +2,7 @@
 #!/usr/bin/env python3
 """
 Repository Bundle Generator
-Version: 1.1.0
+Version: 1.1.1
 
 Creates a Git-aware, text-only repository snapshot.
 
@@ -36,7 +36,7 @@ from pathlib import Path
 # CONFIGURATION
 # ============================================================
 
-VERSION = "1.1.0"
+VERSION = "1.1.1"
 
 OUTPUT_FILE = "repo_bundle.txt"
 
@@ -94,7 +94,7 @@ SKIP_PATTERNS = (
     "*.secret",
     "*.secrets",
     "*.token",
-    "appsettings.*.json",
+    "appsettings*.json",
     "*.pubxml.user",
 )
 
@@ -268,10 +268,6 @@ def should_skip_dir(name: str) -> bool:
 def should_skip_file(name: str) -> bool:
     lower = name.lower()
 
-    # Dynamic script self-exclusion.
-    if lower == Path(__file__).name.lower():
-        return True
-
     if lower == OUTPUT_FILE.lower():
         return True
 
@@ -310,6 +306,15 @@ def should_include_path(path: Path, root: Path) -> bool:
         should_skip_dir(part)
         for part in relative.parts[:-1]
     ):
+        return False
+
+    # Exclude only this running script, not every file sharing its name.
+    try:
+        current_script = os.path.normcase(os.path.abspath(__file__))
+        candidate = os.path.normcase(os.path.abspath(path))
+        if candidate == current_script:
+            return False
+    except OSError:
         return False
 
     return should_include_file(path)
@@ -491,8 +496,13 @@ def read_text_file(
             if len(data) > max_bytes:
                 return None, "oversized"
 
-            # Detect files modified while being read.
-            if len(data) != file_stat.st_size:
+            # Detect size or timestamp changes while being read.
+            after_stat = os.fstat(stream.fileno())
+            if (
+                len(data) != file_stat.st_size
+                or after_stat.st_size != file_stat.st_size
+                or after_stat.st_mtime_ns != file_stat.st_mtime_ns
+            ):
                 return None, "changed"
 
             if is_binary(data):
