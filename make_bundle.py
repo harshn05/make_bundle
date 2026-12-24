@@ -444,6 +444,9 @@ def collect_files(
         except OSError:
             continue
 
+    if excluded is not None:
+        excluded.sort()
+
     collected.sort(
         key=lambda p: p.relative_to(root).as_posix()
     )
