@@ -250,7 +250,7 @@ The exact report fields depend on the current implementation. A typical run repo
 
 ```text
 =======================================================
-Repository Bundle Generated Successfully
+Repository Bundle Generator v1.1.0
 =======================================================
 Repository : ExampleProject
 Branch     : main
@@ -262,6 +262,7 @@ Unreadable : 0
 Oversized  : 2
 Changed    : 0
 Total limit: 0
+Excluded   : 12
 Output     : repo_bundle.txt
 Size       : 842.5 KB
 =======================================================
@@ -276,6 +277,16 @@ It follows semantic versioning:
 - **MAJOR**: Incompatible changes to usage, configuration, or output behaviour.
 - **MINOR**: Backward-compatible features.
 - **PATCH**: Backward-compatible fixes and small improvements.
+
+## Tests
+
+```bash
+python -m unittest -v
+```
+
+## License
+
+MIT. See `LICENSE`.
 
 ## Design Philosophy
 
@@ -293,7 +304,7 @@ It is not intended to replace Git, build systems, backup utilities, or security 
 
 ---
 
-**Version:** 1.0.0  
+**Version:** 1.1.0  
 **Language:** Python  
 **Dependencies:** Python Standard Library only  
 **Output:** `repo_bundle.txt`

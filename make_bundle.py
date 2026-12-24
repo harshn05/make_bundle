@@ -2,7 +2,7 @@
 #!/usr/bin/env python3
 """
 Repository Bundle Generator
-Version: 1.0.0
+Version: 1.1.0
 
 Creates a Git-aware, text-only repository snapshot.
 
@@ -36,7 +36,7 @@ from pathlib import Path
 # CONFIGURATION
 # ============================================================
 
-VERSION = "1.0.0"
+VERSION = "1.1.0"
 
 OUTPUT_FILE = "repo_bundle.txt"
 
@@ -51,10 +51,11 @@ SKIP_DIRS = {
     "bin", "obj", "out", "packages",
     "node_modules", "dist", "target",
     "coverage", ".coverage",
+    "build", ".venv-pyinstaller",
 }
 
 SKIP_DIR_PREFIXES = (
-    "build",
+    "build-",
     "cmake-build-",
 )
 
@@ -93,6 +94,8 @@ SKIP_PATTERNS = (
     "*.secret",
     "*.secrets",
     "*.token",
+    "appsettings.*.json",
+    "*.pubxml.user",
 )
 
 INCLUDE_EXTS = {
@@ -104,6 +107,13 @@ INCLUDE_EXTS = {
     ".cs", ".axaml", ".xaml",
     ".csproj", ".sln", ".slnx", ".slnf",
     ".props", ".targets",
+
+    # JavaScript / TypeScript / Web
+    ".js", ".jsx", ".mjs", ".cjs", ".ts", ".tsx",
+    ".html", ".css", ".scss", ".vue",
+
+    # Other languages
+    ".rs", ".go", ".java", ".kt", ".swift", ".sql",
 
     # Python / Cython
     ".py", ".pyx", ".pxd", ".pyi",
@@ -393,13 +403,15 @@ def collect_filesystem_files(root: Path) -> list[Path]:
             if path.is_symlink():
                 continue
 
-            if should_include_path(path, root):
-                collected.append(path)
+            collected.append(path)
 
     return collected
 
 
-def collect_files(root: Path) -> tuple[list[Path], str]:
+def collect_files(
+    root: Path,
+    excluded: list[str] | None = None,
+) -> tuple[list[Path], str]:
     """Collect files using Git or filesystem fallback."""
     git_files = collect_git_files(root)
 
@@ -418,6 +430,8 @@ def collect_files(root: Path) -> tuple[list[Path], str]:
                 continue
 
             if not should_include_path(path, root):
+                if excluded is not None and path.name != OUTPUT_FILE:
+                    excluded.append(path.relative_to(root).as_posix())
                 continue
 
             collected.append(path)
@@ -513,6 +527,7 @@ def prepare_files(
         "oversized": 0,
         "changed": 0,
         "total_limit": 0,
+        "excluded": 0,
     }
 
     max_file_bytes = MAX_FILE_SIZE_KB * 1024
@@ -593,6 +608,7 @@ def write_bundle(
     source: str,
     files: list[tuple[str, str]],
     stats: dict,
+    excluded: list[str] | None = None,
 ) -> None:
     """Write bundle atomically."""
 
@@ -623,6 +639,11 @@ def write_bundle(
             )
 
             out.write(build_tree(files))
+
+            if excluded:
+                out.write("\n=== EXCLUDED BY FILTERS (not bundled) ===\n")
+                for name in sorted(excluded):
+                    out.write(f"  {name}\n")
 
             for relative_path, content in files:
                 out.write("\n")
@@ -670,9 +691,11 @@ def create_bundle() -> None:
 
     metadata = get_git_metadata(root)
 
-    files, source = collect_files(root)
+    excluded: list[str] = []
+    files, source = collect_files(root, excluded)
 
     prepared, stats = prepare_files(files, root)
+    stats["excluded"] = len(excluded)
 
     output_path = root / OUTPUT_FILE
 
@@ -683,6 +706,7 @@ def create_bundle() -> None:
         source,
         prepared,
         stats,
+        excluded,
     )
 
     size_kb = output_path.stat().st_size / 1024
@@ -703,6 +727,7 @@ def create_bundle() -> None:
     print(f"Oversized  : {stats['oversized']}")
     print(f"Changed    : {stats['changed']}")
     print(f"Total limit: {stats['total_limit']}")
+    print(f"Excluded   : {stats['excluded']}")
     print("-" * 58)
     print(f"Output     : {output_path}")
     print(f"Size       : {size_kb:.1f} KB")
