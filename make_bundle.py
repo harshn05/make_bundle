@@ -2,7 +2,7 @@
 #!/usr/bin/env python3
 """
 Repository Bundle Generator
-Version: 1.2.0
+Version: 1.2.1
 
 Creates a Git-aware, text-only repository snapshot.
 
@@ -36,7 +36,7 @@ from pathlib import Path
 # CONFIGURATION
 # ============================================================
 
-VERSION = "1.2.0"
+VERSION = "1.2.1"
 
 OUTPUT_FILE = "repo_bundle.txt"
 
@@ -677,6 +677,7 @@ def write_bundle(
                 )
                 out.write(record_header.encode("ascii"))
                 out.write(path_bytes)
+                out.write(b"\n")
                 out.write(content_bytes)
                 out.write(b"\n")
 

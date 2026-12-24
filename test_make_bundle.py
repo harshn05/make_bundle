@@ -213,10 +213,12 @@ class ReadingAndOutputTests(unittest.TestCase):
             content_length = int(raw[path_header_end + 1:content_header_end].split(b": ", 1)[1])
             payload_start = content_header_end + 1
             actual_path = raw[payload_start:payload_start + path_length]
-            content_start = payload_start + path_length
+            separator_index = payload_start + path_length
+            content_start = separator_index + 1
             actual_content = raw[content_start:content_start + content_length]
 
             self.assertEqual(actual_path, path.encode("utf-8"))
+            self.assertEqual(raw[separator_index:content_start], b"\n")
             self.assertEqual(actual_content, payload.encode("utf-8"))
             self.assertEqual(raw[content_start + content_length:content_start + content_length + 1], b"\n")
 

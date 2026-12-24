@@ -102,8 +102,8 @@ Pushing a version tag matching `v*` triggers the GitHub Actions release workflow
 To publish a release manually from a local clone:
 
 ```bash
-git tag -a v1.2.0 -m "make_bundle 1.2.0"
-git push origin v1.2.0
+git tag -a v1.2.1 -m "make_bundle 1.2.1"
+git push origin v1.2.1
 ```
 
 The release is published only after the unit tests, Windows build, and smoke test pass.
@@ -147,17 +147,18 @@ Lists included files using repository-relative paths.
 
 ### 3. File Contents
 
-Each included file is stored as a length-prefixed record. The record header declares the UTF-8 byte lengths of the relative path and content. The payload is then read using those exact lengths, so delimiter-like text inside a source file cannot be mistaken for a boundary.
+Each included file is stored as a length-prefixed record. The record header declares the UTF-8 byte lengths of the relative path and content. The path payload is followed by a single LF separator, then the content payload. A reader consumes the declared path byte count, checks and consumes the separator, and then consumes exactly the declared content byte count. This keeps the path and content visually distinct without relying on content delimiters.
 
 ```text
 === FILE RECORD ===
 PATH_BYTES: 4
 CONTENT_BYTES: 2
-a.pyx
+a.py
+x
 
 ```
 
-The path payload is exactly 4 UTF-8 bytes (`a.py`) and the content payload is exactly 2 UTF-8 bytes (`x\\n`). A reader consumes those byte counts before looking for the next record.
+The path payload is exactly 4 UTF-8 bytes (`a.py`), followed by one LF separator byte. The content payload is exactly 2 UTF-8 bytes (`x\\n`). A reader consumes the path byte count, the separator, and then the content byte count before looking for the next record.
 
 The bundle ends with an explicit completion marker.
 
@@ -253,7 +254,7 @@ The exact report fields depend on the current implementation. A typical run repo
 
 ```text
 =======================================================
-Repository Bundle Generator v1.2.0
+Repository Bundle Generator v1.2.1
 =======================================================
 Repository : ExampleProject
 Branch     : main
@@ -307,7 +308,7 @@ It is not intended to replace Git, build systems, backup utilities, or security 
 
 ---
 
-**Version:** 1.2.0  
+**Version:** 1.2.1  
 **Language:** Python  
 **Dependencies:** Python Standard Library only  
 **Output:** `repo_bundle.txt`
