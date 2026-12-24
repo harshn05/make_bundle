@@ -1,0 +1,72 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-release:
+    name: Build Windows executable and publish release
+    runs-on: windows-latest
+
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install PyInstaller
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install "pyinstaller>=6,<7"
+
+      - name: Build standalone executable
+        run: |
+          python -m PyInstaller --noconfirm --clean --onefile --console --name make_bundle --distpath dist --workpath build/pyinstaller --specpath build/pyinstaller make_bundle.py
+
+      - name: Smoke-test executable
+        shell: pwsh
+        run: |
+          $exe = Join-Path $PWD "dist/make_bundle.exe"
+          if (-not (Test-Path $exe)) {
+            throw "Executable was not produced."
+          }
+
+          $testRoot = Join-Path $env:RUNNER_TEMP "make-bundle-smoke-test"
+          New-Item -ItemType Directory -Force -Path $testRoot | Out-Null
+          Set-Content -Path (Join-Path $testRoot "smoke_test.py") -Value 'print("MAKE_BUNDLE_SMOKE_TEST_OK")'
+
+          Push-Location $testRoot
+          try {
+            & $exe
+            if ($LASTEXITCODE -ne 0) {
+              throw "Executable returned exit code $LASTEXITCODE."
+            }
+
+            $bundle = Join-Path $testRoot "repo_bundle.txt"
+            if (-not (Test-Path $bundle)) {
+              throw "Executable did not create repo_bundle.txt."
+            }
+
+            $content = Get-Content -Raw $bundle
+            if (-not $content.Contains("MAKE_BUNDLE_SMOKE_TEST_OK")) {
+              throw "Smoke-test source file was not included in the bundle."
+            }
+          }
+          finally {
+            Pop-Location
+          }
+
+      - name: Publish GitHub release
+        uses: softprops/action-gh-release@v2
+        with:
+          name: make_bundle ${{ github.ref_name }}
+          generate_release_notes: true
+          files: dist/make_bundle.exe
