@@ -19,6 +19,9 @@ class FilterTests(unittest.TestCase):
         self.assertTrue(mb.should_include_file(Path("module.rs")))
         self.assertTrue(mb.should_include_file(Path("module.ts")))
         self.assertTrue(mb.should_include_file(Path("CMakeLists.txt")))
+        for name in ("LICENSE", "NOTICE", "COPYING", "AUTHORS"):
+            with self.subTest(name=name):
+                self.assertTrue(mb.should_include_file(Path(name)))
         self.assertFalse(mb.should_include_file(Path("notes.bin")))
 
     def test_sensitive_files_are_excluded(self):
@@ -40,6 +43,9 @@ class FilterTests(unittest.TestCase):
             other_script = Path(tmp) / "make_bundle.py"
             other_script.write_text("print('other project')", encoding="utf-8")
             self.assertTrue(mb.should_include_path(other_script, Path(tmp)))
+
+            generated_exe = Path(tmp) / "make_bundle.exe"
+            self.assertFalse(mb.should_include_path(generated_exe, Path(tmp)))
 
     def test_directory_and_file_filters_apply_in_git_mode(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -121,6 +127,9 @@ class EncodingTests(unittest.TestCase):
         self.assertTrue(mb.is_binary(b"\x00\x01\x02\x03"))
         self.assertFalse(mb.is_binary(b"plain text\nwith lines\t"))
 
+    def test_mixed_line_endings_are_normalized(self):
+        self.assertEqual(mb.decode_text(b"first\r\nsecond\rthird\n"), "first\nsecond\nthird\n")
+
 
 class ReadingAndOutputTests(unittest.TestCase):
     def test_read_text_file_and_size_limit(self):
@@ -165,12 +174,51 @@ class ReadingAndOutputTests(unittest.TestCase):
             )
 
             content = output.read_text(encoding="utf-8")
-            self.assertIn("FILE: module.py", content)
+            self.assertIn("=== FILE RECORD ===", content)
+            self.assertIn("CONTENT_BYTES:", content)
             self.assertIn("print('hello')", content)
             self.assertTrue(
                 content.rstrip().endswith("=== END OF REPOSITORY BUNDLE ===")
             )
             self.assertEqual([p.name for p in root.iterdir()], [mb.OUTPUT_FILE])
+
+    def test_length_prefixed_framing_survives_delimiter_collisions(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            output = root / mb.OUTPUT_FILE
+            payload = (
+                "before\n"
+                "========================================================================\n"
+                "FILE: src/example.cpp\n"
+                "=== FILE RECORD ===\n"
+                "=== END OF REPOSITORY BUNDLE ===\n"
+                "after"
+            )
+            path = "src/example.cpp"
+            mb.write_bundle(
+                root=root,
+                output_path=output,
+                metadata={"branch": "main", "commit": "abc123"},
+                source="Filesystem fallback",
+                files=[(path, payload)],
+                stats={"included": 1},
+            )
+
+            raw = output.read_bytes()
+            marker = b"=== FILE RECORD ===\n"
+            start = raw.index(marker) + len(marker)
+            path_header_end = raw.index(b"\n", start)
+            content_header_end = raw.index(b"\n", path_header_end + 1)
+            path_length = int(raw[start:path_header_end].split(b": ", 1)[1])
+            content_length = int(raw[path_header_end + 1:content_header_end].split(b": ", 1)[1])
+            payload_start = content_header_end + 1
+            actual_path = raw[payload_start:payload_start + path_length]
+            content_start = payload_start + path_length
+            actual_content = raw[content_start:content_start + content_length]
+
+            self.assertEqual(actual_path, path.encode("utf-8"))
+            self.assertEqual(actual_content, payload.encode("utf-8"))
+            self.assertEqual(raw[content_start + content_length:content_start + content_length + 1], b"\n")
 
 
 if __name__ == "__main__":
