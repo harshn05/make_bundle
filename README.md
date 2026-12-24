@@ -87,6 +87,23 @@ You can copy `dist\\make_bundle.exe` into any target repository and run it from 
 
 The provided build script targets Windows. Build the executable on Windows for Windows.
 
+### Automated GitHub Release
+
+Pushing a version tag matching `v*` triggers the GitHub Actions release workflow:
+
+1. Builds `make_bundle.exe` on a Windows runner.
+2. Runs a smoke test against a temporary sample repository.
+3. Publishes a GitHub release and attaches `make_bundle.exe`.
+
+To publish a release manually from a local clone:
+
+```bash
+git tag -a v1.0.0 -m "make_bundle 1.0.0"
+git push origin v1.0.0
+```
+
+The release is published only after the Windows build and smoke test pass.
+
 ## Configuration
 
 The main configuration is defined at the beginning of `make_bundle.py`.
