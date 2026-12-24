@@ -150,17 +150,14 @@ Lists included files using repository-relative paths.
 Each included file is stored as a length-prefixed record. The record header declares the UTF-8 byte lengths of the relative path and content. The payload is then read using those exact lengths, so delimiter-like text inside a source file cannot be mistaken for a boundary.
 
 ```text
-========================================================================
-FILE: src/example.cpp
-========================================================================
+=== FILE RECORD ===
+PATH_BYTES: 4
+CONTENT_BYTES: 2
+a.pyx
 
-#include <iostream>
-
-int main()
-{
-    return 0;
-}
 ```
+
+The path payload is exactly 4 UTF-8 bytes (`a.py`) and the content payload is exactly 2 UTF-8 bytes (`x\\n`). A reader consumes those byte counts before looking for the next record.
 
 The bundle ends with an explicit completion marker.
 
