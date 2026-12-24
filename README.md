@@ -59,6 +59,34 @@ your-repository/
 
 When executed outside a Git repository, it uses the current working directory as its root.
 
+## Build a Standalone Windows Executable
+
+A Windows batch script is provided to package the utility into a single executable using PyInstaller.
+
+Run from the repository directory:
+
+```cmd
+build_exe.cmd
+```
+
+The script:
+
+1. Creates an isolated `.venv-pyinstaller` build environment.
+2. Installs or updates PyInstaller in that environment.
+3. Builds a one-file console executable.
+4. Places the result at:
+
+```text
+dist/
+└── make_bundle.exe
+```
+
+No third-party Python packages are required by the application itself. PyInstaller is needed only when building the executable. The build environment and generated files are excluded through `.gitignore`.
+
+You can copy `dist\\make_bundle.exe` into any target repository and run it from there. The executable uses the current working directory to locate the target repository. Git must be installed and available in `PATH` for Git-aware collection; otherwise, filesystem fallback is used.
+
+The provided build script targets Windows. Build the executable on Windows for Windows.
+
 ## Configuration
 
 The main configuration is defined at the beginning of `make_bundle.py`.
