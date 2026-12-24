@@ -6,18 +6,21 @@ It collects selected source files, configuration files, build scripts, and docum
 
 ## Features
 
-- **Git-aware collection:** Includes tracked and non-ignored untracked files.
-- **Filesystem fallback:** Works outside Git repositories.
-- **Repository detection:** Automatically identifies the repository root from the current working directory.
-- **Directory filtering:** Excludes generated builds, dependencies, caches, and development environments.
+- **Git-aware collection:** Includes tracked files and non-ignored untracked files.
+- **Filesystem fallback:** Works outside Git repositories, using the current working directory.
+- **Repository-root detection:** Finds the Git repository root when run from inside a repository.
+- **Directory filtering:** Excludes generated builds, dependencies, caches, and development environments in both collection modes.
 - **File filtering:** Includes selected source code, configuration, scripts, and documentation.
-- **Secret protection:** Excludes common credential files and sensitive file extensions.
+- **Secret-oriented exclusions:** Skips common credential filenames and sensitive filename patterns.
 - **Binary detection:** Skips binary files, including files with misleading text extensions.
-- **Unicode support:** Handles UTF-8 and BOM-marked UTF-16/UTF-32 text.
-- **Size limits:** Enforces per-file and total content limits.
+- **Unicode decoding:** Supports UTF-8 and BOM-marked UTF-16/UTF-32 (little-endian and big-endian).
+- **Per-file limit:** Skips files larger than the configured individual size limit.
+- **Total content limit:** Enforces a maximum on the combined UTF-8 encoded content of included files.
+- **Change detection:** Reports files whose size changes while they are being read.
 - **Deterministic ordering:** Sorts collected files by repository-relative path.
-- **Git metadata:** Records repository name, branch, commit SHA, and generation timestamp.
-- **Atomic output:** Replaces the previous bundle without leaving a partially written output file.
+- **Git metadata:** Records repository name, branch, commit SHA, and generation timestamp when available.
+- **Atomic output:** Writes to a temporary file and replaces the destination only after successful completion.
+- **Single-pass file reads:** Reads each candidate file once for classification and decoding.
 - **Zero dependencies:** Uses only the Python standard library.
 
 ## Requirements
@@ -47,7 +50,7 @@ Run the utility from anywhere inside the target repository:
 python C:\Tools\make_bundle.py
 ```
 
-The utility automatically discovers the Git repository root and creates:
+The utility discovers the Git repository root and creates:
 
 ```text
 your-repository/
@@ -64,15 +67,16 @@ The main configuration is defined at the beginning of `make_bundle.py`.
 |---|---:|---|
 | `OUTPUT_FILE` | `repo_bundle.txt` | Generated bundle filename |
 | `MAX_FILE_SIZE_KB` | `500` | Maximum individual file size |
-| `MAX_BUNDLE_SIZE_MB` | `25` | Maximum total included content size |
+| `MAX_BUNDLE_SIZE_MB` | `25` | Maximum combined included file-content size |
 | `SKIP_DIRS` | Configured set | Directories excluded from collection |
 | `SKIP_DIR_PREFIXES` | Configured prefixes | Directory prefixes excluded |
 | `SKIP_FILES` | Configured set | Exact filenames excluded |
+| `SKIP_EXACT_NAMES` | Configured set | Exact sensitive filenames excluded |
 | `SKIP_PATTERNS` | Configured patterns | Filename patterns excluded |
 | `INCLUDE_EXTS` | Configured set | Allowed file extensions |
 | `INCLUDE_EXACT_NAMES` | Configured set | Explicitly included filenames |
 
-Modify these settings to suit the repository being inspected.
+Modify these settings to suit the repository being inspected. Filename and directory exclusions are applied case-insensitively.
 
 ## Output Structure
 
@@ -80,21 +84,21 @@ The generated bundle contains three main sections.
 
 ### 1. Repository Metadata
 
-Records:
-- Repository name
-- Generation timestamp
-- Git branch
-- Git commit SHA
-- Collection method
-- Number of included files
+Records available metadata, including:
+
+- Repository name.
+- Generation timestamp (UTC).
+- Git branch and commit SHA, when available.
+- Collection method.
+- Collection statistics.
 
 ### 2. Repository Structure
 
-Lists all included files using repository-relative paths.
+Lists included files using repository-relative paths.
 
 ### 3. File Contents
 
-Each file is included with a clearly identifiable delimiter:
+Each included file is presented with a clearly identifiable delimiter:
 
 ```text
 ========================================================================
@@ -122,40 +126,65 @@ git ls-files --cached --others --exclude-standard -z
 ```
 
 This includes:
+
 - Tracked files.
 - Non-ignored untracked files.
 
-Ignored untracked files are excluded.
+Ignored untracked files are excluded by Git. Tracked files are still considered even if they match `.gitignore`; the utility's own exclusions and include rules are applied separately.
 
-Tracked files are still considered even if they match `.gitignore`. Explicit bundle exclusions are applied independently.
+Configured directory exclusions are also applied to Git-discovered paths, not just filesystem traversal.
 
 ### Filesystem mode
 
-When Git is unavailable, the utility recursively scans the current working directory.
+When Git is unavailable or the current directory is not inside a Git repository, the utility recursively scans the current working directory.
 
-It skips configured directories and symbolic links.
+It skips configured directories, excluded paths, and symbolic links. Filesystem mode does not interpret Git ignore rules.
 
-### File selection
+### File selection and reading
 
 Only configured extensions and exact filenames are included.
 
-Files exceeding the individual size limit, binary files, and unreadable files are skipped.
+For each candidate file, the utility:
+
+1. Opens the file and checks that it is a regular file.
+2. Checks the individual size limit.
+3. Reads the file once, with a bounded read.
+4. Detects binary content.
+5. Decodes supported text encodings.
+6. Checks whether the observed file size changed during the read.
+
+BOM-marked UTF-8, UTF-16 LE/BE, and UTF-32 LE/BE are supported. UTF-16/UTF-32 text without a byte-order mark is not guaranteed to be detected correctly.
+
+A file that changes size while being read is reported as changed and is not included. Same-size modifications during a read cannot be reliably detected by this size-based check.
+
+### Size limits
+
+The individual file limit is checked against the file's byte size.
+
+The total content limit is measured using the UTF-8 encoded size of decoded file contents. It does **not** include repository metadata, file delimiters, tree listings, or other formatting overhead, so the final bundle can be slightly larger than this configured limit.
+
+Files that do not fit within the remaining content budget are skipped. Smaller subsequent files may still be included.
 
 ## Security Considerations
 
 The utility provides basic protection against accidentally including common sensitive files.
 
-It excludes common credential filenames, private-key extensions, and environment files.
+It excludes common credential filenames, environment files, private-key extensions, and configured secret-related filename patterns.
 
-However, filename filtering is not a complete security scanner.
+However, filename filtering is not a complete security scanner. It does not guarantee detection of:
 
-It does not guarantee detection of:
 - Credentials embedded inside source code.
 - API tokens in configuration files.
 - Custom secret filenames.
 - Sensitive information stored in otherwise valid documentation.
 
 **Always inspect the generated bundle before sharing it outside your organization or repository team.**
+
+## Output Safety
+
+The output is written to a temporary file in the destination directory. After the write completes successfully, the temporary file is flushed and replaced into the destination using an atomic rename operation.
+
+This prevents a failed write from leaving a partially written bundle at the destination. It does not make the collected repository contents a transactional snapshot: files may still change between individual reads.
 
 ## Limitations
 
@@ -165,9 +194,14 @@ It does not guarantee detection of:
 - Files exceeding configured size limits are omitted.
 - The total content limit does not include all bundle metadata and formatting overhead.
 - Filesystem fallback does not interpret `.gitignore`.
-- Concurrent repository modifications during collection may result in a snapshot containing files from different moments.
+- Secret filtering is based on filenames and patterns, not content scanning.
+- BOM-less UTF-16/UTF-32 is not guaranteed to be recognized.
+- Concurrent repository modifications can result in a bundle containing files from different moments.
+- Same-size file modifications during a read are not detected by the size-change check.
 
 ## Example Output
+
+The exact report fields depend on the current implementation. A typical run reports:
 
 ```text
 =======================================================
@@ -181,6 +215,7 @@ Included   : 125
 Binary     : 3
 Unreadable : 0
 Oversized  : 2
+Changed    : 0
 Total limit: 0
 Output     : repo_bundle.txt
 Size       : 842.5 KB
@@ -192,6 +227,7 @@ Size       : 842.5 KB
 The utility deliberately prioritizes simplicity and portability.
 
 It is intended to remain:
+
 - Lightweight.
 - Dependency-free.
 - Easy to configure.
@@ -202,6 +238,7 @@ It is not intended to replace Git, build systems, backup utilities, or security 
 
 ---
 
+**Version:** 2.2.0  
 **Language:** Python  
 **Dependencies:** Python Standard Library only  
 **Output:** `repo_bundle.txt`
