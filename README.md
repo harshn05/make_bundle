@@ -98,8 +98,8 @@ Pushing a version tag matching `v*` triggers the GitHub Actions release workflow
 To publish a release manually from a local clone:
 
 ```bash
-git tag -a v1.0.0 -m "make_bundle 1.0.0"
-git push origin v1.0.0
+git tag -a v1.1.1 -m "make_bundle 1.1.1"
+git push origin v1.1.1
 ```
 
 The release is published only after the Windows build and smoke test pass.
